@@ -1,8 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+import html
+from typing import List, Union
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from typing import List, Union
 
 from app.database import get_db
 from app.models import Student
@@ -31,6 +33,21 @@ def register_student(student: StudentCreate, db: Session = Depends(get_db)):
     return new_student
 
 
+@router.post("/session-preference", status_code=status.HTTP_200_OK)
+def set_session_preference(
+    response: Response,
+    theme: str = Query(default="light", pattern="^(light|dark)$"),
+):
+    response.set_cookie(
+        key="ui_theme",
+        value=theme,
+        httponly=True,
+        samesite="lax",
+        path="/",
+    )
+    return {"status": "updated", "theme": theme}
+
+
 @router.get("/by-faculty", response_model=Union[List[StudentResponse], str])
 def get_students_by_faculty(
     faculty: str = "Faculty of Engineering",
@@ -41,14 +58,17 @@ def get_students_by_faculty(
     rows = db.execute(statement, {"faculty": faculty}).mappings().all()
 
     if output_format.lower() == "html":
+        safe_faculty = html.escape(faculty, quote=True)
         items_html = "".join(
-            f"<li>{row['first_name']} {row['last_name']} ({row['student_number']}) - {row['major']}</li>"
+            f"<li>{html.escape(str(row['first_name']), quote=True)} "
+            f"{html.escape(str(row['last_name']), quote=True)} "
+            f"({html.escape(str(row['student_number']), quote=True)}) - "
+            f"{html.escape(str(row['major']), quote=True)}</li>"
             for row in rows
         )
-        # VULNERABLE (HW2): 'faculty' is reflected directly into HTML without encoding
         html_content = (
             "<!DOCTYPE html><html><body>"
-            f"<h1>Fakülte Sonuçları: {faculty}</h1>"
+            f"<h1>Fakülte Sonuçları: {safe_faculty}</h1>"
             f"<ul>{items_html}</ul>"
             "</body></html>"
         )

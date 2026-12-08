@@ -1,3 +1,4 @@
+import html
 import tempfile
 import unittest
 from pathlib import Path
@@ -55,7 +56,7 @@ class TestHW2ReflectedXSS(unittest.TestCase):
         self.engine.dispose()
         self._tmpdir.cleanup()
 
-    def test_reflected_xss_payload_unescaped_on_vulnerable(self):
+    def test_reflected_xss_payload_is_escaped_and_headers_enforced(self):
         payload = "<script>alert('xss')</script>"
         response = self.client.get(
             "/students/by-faculty",
@@ -63,7 +64,23 @@ class TestHW2ReflectedXSS(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertIn("text/html", response.headers["content-type"])
-        self.assertIn(payload, response.text)
+        self.assertNotIn(payload, response.text)
+        self.assertIn(html.escape(payload, quote=True), response.text)
+
+        csp = response.headers.get("content-security-policy", "")
+        self.assertIn("default-src 'self'", csp)
+        self.assertIn("script-src 'self'", csp)
+
+    def test_cookie_has_httponly_and_samesite_flags(self):
+        response = self.client.post(
+            "/students/session-preference",
+            params={"theme": "dark"},
+        )
+        self.assertEqual(response.status_code, 200)
+        set_cookie_header = response.headers.get("set-cookie", "").lower()
+        self.assertIn("ui_theme=dark", set_cookie_header)
+        self.assertIn("httponly", set_cookie_header)
+        self.assertIn("samesite=lax", set_cookie_header)
 
 
 if __name__ == "__main__":
