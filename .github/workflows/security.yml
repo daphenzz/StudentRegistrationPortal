@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 jobs:
-  hw1-security:
+  security-tests:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

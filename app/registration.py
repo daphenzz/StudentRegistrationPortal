@@ -1,7 +1,8 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import HTMLResponse
 from sqlalchemy import text
 from sqlalchemy.orm import Session
-from typing import List
+from typing import List, Union
 
 from app.database import get_db
 from app.models import Student
@@ -30,13 +31,30 @@ def register_student(student: StudentCreate, db: Session = Depends(get_db)):
     return new_student
 
 
-@router.get("/by-faculty", response_model=List[StudentResponse])
+@router.get("/by-faculty", response_model=Union[List[StudentResponse], str])
 def get_students_by_faculty(
     faculty: str = "Faculty of Engineering",
     db: Session = Depends(get_db),
+    output_format: str = Query(default="json", alias="format"),
 ):
     statement = text("SELECT * FROM students WHERE faculty = :faculty")
-    return db.execute(statement, {"faculty": faculty}).mappings().all()
+    rows = db.execute(statement, {"faculty": faculty}).mappings().all()
+
+    if output_format.lower() == "html":
+        items_html = "".join(
+            f"<li>{row['first_name']} {row['last_name']} ({row['student_number']}) - {row['major']}</li>"
+            for row in rows
+        )
+        # VULNERABLE (HW2): 'faculty' is reflected directly into HTML without encoding
+        html_content = (
+            "<!DOCTYPE html><html><body>"
+            f"<h1>Fakülte Sonuçları: {faculty}</h1>"
+            f"<ul>{items_html}</ul>"
+            "</body></html>"
+        )
+        return HTMLResponse(content=html_content, status_code=status.HTTP_200_OK)
+
+    return rows
 
 
 @router.get("/{student_number}", response_model=StudentResponse)
